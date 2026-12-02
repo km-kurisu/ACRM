@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import { toast } from "sonner";
 import { useUser } from "@clerk/nextjs";
-import { Search, Plus, MoreVertical, Pencil, Trash2 } from "lucide-react";
+import { Search, Plus, MoreVertical, Pencil, Trash2, Table2, Columns3 } from "lucide-react";
 import { Outreach, Creator } from "@/lib/types";
 import { createOutreach, deleteOutreach, listOutreach, listCreators, updateOutreach, type OutreachWithCreator } from "@/actions";
 import { dateColumn, textColumn, type DataColumn } from "@/components/data-table-columns";
@@ -78,10 +78,14 @@ export default function OutreachPage() {
   const [loaded, setLoaded] = useState(false);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
+  const [viewMode, setViewMode] = useState<"table" | "board">("table");
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<OutreachWithCreator | null>(null);
   const [form, setForm] = useState<OutreachForm>(() => freshForm());
   const [saving, setSaving] = useState(false);
+  const [savingItemId, setSavingItemId] = useState<string | null>(null);
+  const [draggedItemId, setDraggedItemId] = useState<string | null>(null);
+  const [dragOverColumn, setDragOverColumn] = useState<string | null>(null);
 
   const load = React.useCallback(async () => {
     try {
@@ -109,6 +113,34 @@ export default function OutreachPage() {
         )
       )
     : items;
+
+  const boardColumns: {
+    key: string;
+    label: string;
+    status: string | null;
+    items: OutreachWithCreator[];
+  }[] = [
+    ...new Set([
+    ...dd.options.current_status.filter((status) => status.trim()),
+    ...items
+      .map((item) => item.current_status)
+      .filter((status): status is string => Boolean(status?.trim())),
+    ]),
+  ].map((status) => ({
+    key: `status:${status}`,
+    label: status,
+    status,
+    items: filtered.filter((item) => item.current_status === status),
+  }));
+  const unassignedItems = filtered.filter((item) => !item.current_status?.trim());
+  if (unassignedItems.length > 0) {
+    boardColumns.push({
+    key: "unassigned",
+    label: "Unassigned",
+    status: null,
+    items: unassignedItems,
+    });
+  }
 
   function resetForm() {
     setEditing(null);
@@ -161,6 +193,42 @@ export default function OutreachPage() {
     }
   }
 
+  function startEditing(item: OutreachWithCreator) {
+    setEditing(item);
+    setForm({
+      creator_id: item.creator_id ?? "",
+      contact_method: item.contact_method ?? "Email",
+      date_contacted: item.date_contacted ?? "",
+      next_follow_up_date: item.next_follow_up_date ?? "",
+      current_status: item.current_status ?? "No Response",
+      outcome: item.outcome ?? "",
+      notes: item.notes ?? "",
+    });
+    setDialogOpen(true);
+  }
+
+  async function moveItemToStatus(itemId: string, status: string | null) {
+    if (!isAdmin || savingItemId) return;
+    const item = items.find((record) => record.id === itemId);
+    if (!item || item.current_status === status) return;
+
+    setSavingItemId(itemId);
+    try {
+      await updateOutreach(itemId, { current_status: status });
+      setItems((current) =>
+        current.map((record) =>
+          record.id === itemId ? { ...record, current_status: status } : record
+        )
+      );
+      toast.success("Updated outreach status");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not update outreach status");
+    } finally {
+      setSavingItemId(null);
+      setDraggedItemId(null);
+    }
+  }
+
   const columns: DataColumn<OutreachWithCreator>[] = [
     {
       key: "creator",
@@ -199,19 +267,7 @@ export default function OutreachPage() {
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="glass-strong">
               <DropdownMenuItem
-                onClick={() => {
-                  setEditing(item);
-                  setForm({
-                    creator_id: item.creator_id ?? "",
-                    contact_method: item.contact_method ?? "Email",
-                    date_contacted: item.date_contacted ?? "",
-                    next_follow_up_date: item.next_follow_up_date ?? "",
-                    current_status: item.current_status ?? "No Response",
-                    outcome: item.outcome ?? "",
-                    notes: item.notes ?? "",
-                  });
-                  setDialogOpen(true);
-                }}
+                onClick={() => startEditing(item)}
               >
                 <Pencil className="size-4" /> Edit
               </DropdownMenuItem>
@@ -337,65 +393,181 @@ export default function OutreachPage() {
 
       <Card className="glass flex min-h-0 flex-1 flex-col">
         <CardHeader>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Search className="size-4 text-muted-foreground" />
             <Input
               placeholder="Search outreach…"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              className="w-full sm:w-72"
+              className="w-full sm:w-72 sm:flex-1"
             />
-            <ColumnSettings
-              columns={all}
-              hidden={hidden}
-              onToggle={toggleColumn}
-              onRename={renameColumn}
-            />
-            <ResetColumnsButton onReset={reset} visible={canReset} />
+            <div className="ml-auto flex items-center gap-1">
+              <Button
+                type="button"
+                variant={viewMode === "table" ? "secondary" : "ghost"}
+                aria-pressed={viewMode === "table"}
+                onClick={() => setViewMode("table")}
+              >
+                <Table2 className="size-4" />
+                Table
+              </Button>
+              <Button
+                type="button"
+                variant={viewMode === "board" ? "secondary" : "ghost"}
+                aria-pressed={viewMode === "board"}
+                onClick={() => setViewMode("board")}
+              >
+                <Columns3 className="size-4" />
+                Board
+              </Button>
+              {viewMode === "table" && (
+                <>
+                  <ColumnSettings
+                    columns={all}
+                    hidden={hidden}
+                    onToggle={toggleColumn}
+                    onRename={renameColumn}
+                  />
+                  <ResetColumnsButton onReset={reset} visible={canReset} />
+                </>
+              )}
+            </div>
           </div>
         </CardHeader>
         <CardContent className="flex min-h-0 flex-1 flex-col p-0">
-          <div className="min-h-0 flex-1 overflow-auto">
-            <Table>
-              <TableHeader className="sticky top-0 z-10 bg-card/60 backdrop-blur-xl">
-                <TableRow className="hover:bg-transparent">
-                  {ordered.map((col, i) => (
-                    <DraggableTableHead
-                      key={col.key}
-                      columnKey={col.key}
-                      drag={drag}
-                      className={cn(
-                        i === 0 && "pl-6",
-                        i === ordered.length - 1 && "pr-6",
-                        col.align === "right" && "text-right"
-                      )}
-                    >
-                      {col.label}
-                    </DraggableTableHead>
-                  ))}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filtered.map((row) => (
-                  <TableRow key={row.id} className="hover:bg-accent/40">
+          {viewMode === "table" ? (
+            <div className="min-h-0 flex-1 overflow-auto">
+              <Table>
+                <TableHeader className="sticky top-0 z-10 bg-card/60 backdrop-blur-xl">
+                  <TableRow className="hover:bg-transparent">
                     {ordered.map((col, i) => (
-                      <TableCell
+                      <DraggableTableHead
                         key={col.key}
+                        columnKey={col.key}
+                        drag={drag}
                         className={cn(
-                          col.cellClassName,
                           i === 0 && "pl-6",
                           i === ordered.length - 1 && "pr-6",
                           col.align === "right" && "text-right"
                         )}
                       >
-                        {col.render(row)}
-                      </TableCell>
+                        {col.label}
+                      </DraggableTableHead>
                     ))}
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+                </TableHeader>
+                <TableBody>
+                  {filtered.map((row) => (
+                    <TableRow key={row.id} className="hover:bg-accent/40">
+                      {ordered.map((col, i) => (
+                        <TableCell
+                          key={col.key}
+                          className={cn(
+                            col.cellClassName,
+                            i === 0 && "pl-6",
+                            i === ordered.length - 1 && "pr-6",
+                            col.align === "right" && "text-right"
+                          )}
+                        >
+                          {col.render(row)}
+                        </TableCell>
+                      ))}
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          ) : (
+            <div className="flex min-h-0 flex-1 items-start gap-4 overflow-x-auto p-4">
+              {boardColumns.map((column) => (
+                <section
+                  key={column.key}
+                  aria-label={`${column.label} outreach`}
+                  onDragOver={(event) => {
+                    if (!isAdmin || savingItemId) return;
+                    event.preventDefault();
+                    setDragOverColumn(column.key);
+                  }}
+                  onDragLeave={() => setDragOverColumn((current) => current === column.key ? null : current)}
+                  onDrop={(event) => {
+                    if (!isAdmin || savingItemId) return;
+                    event.preventDefault();
+                    setDragOverColumn(null);
+                    const itemId = event.dataTransfer.getData("text/plain") || draggedItemId;
+                    if (itemId) void moveItemToStatus(itemId, column.status);
+                  }}
+                  className={cn(
+                    "flex min-h-64 w-72 shrink-0 flex-col rounded-xl border border-border/50 bg-muted/20 p-3 transition-colors",
+                    dragOverColumn === column.key && "border-primary/60 bg-accent/50"
+                  )}
+                >
+                  <div className="mb-3 flex items-center justify-between gap-2">
+                    <h2 className="truncate font-medium">{column.label}</h2>
+                    <Badge variant="outline" className="tabular-nums">{column.items.length}</Badge>
+                  </div>
+                  <div className="flex flex-1 flex-col gap-3">
+                    {column.items.map((item) => (
+                      <article
+                        key={item.id}
+                        draggable={isAdmin && savingItemId === null}
+                        onDragStart={(event) => {
+                          if (!isAdmin) return;
+                          event.dataTransfer.setData("text/plain", item.id);
+                          event.dataTransfer.effectAllowed = "move";
+                          setDraggedItemId(item.id);
+                        }}
+                        onDragEnd={() => {
+                          setDraggedItemId(null);
+                          setDragOverColumn(null);
+                        }}
+                        className={cn(
+                          "rounded-lg border border-border/50 bg-card p-3 shadow-sm",
+                          isAdmin && "cursor-grab active:cursor-grabbing",
+                          draggedItemId === item.id && "opacity-50"
+                        )}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <h3 className="min-w-0 font-medium leading-snug">
+                            {item.creators?.creator_name ?? "Unknown creator"}
+                          </h3>
+                          {isAdmin && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              aria-label={`Edit outreach for ${item.creators?.creator_name ?? "creator"}`}
+                              onClick={() => startEditing(item)}
+                            >
+                              <Pencil className="size-4" />
+                            </Button>
+                          )}
+                        </div>
+                        <div className="mt-1 flex flex-wrap items-center gap-2">
+                          {item.contact_method && <Badge variant="outline">{item.contact_method}</Badge>}
+                          {item.outcome && (
+                            <span className="text-sm text-muted-foreground">{item.outcome}</span>
+                          )}
+                        </div>
+                        {item.date_contacted && (
+                          <p className="mt-2 text-xs text-muted-foreground">
+                            Contacted {new Date(item.date_contacted).toLocaleDateString()}
+                          </p>
+                        )}
+                        {item.next_follow_up_date && (
+                          <p className="mt-1 text-xs text-muted-foreground">
+                            Follow up {new Date(item.next_follow_up_date).toLocaleDateString()}
+                          </p>
+                        )}
+                      </article>
+                    ))}
+                    {column.items.length === 0 && (
+                      <p className="py-6 text-center text-xs text-muted-foreground">No outreach</p>
+                    )}
+                  </div>
+                </section>
+              ))}
+            </div>
+          )}
 
           {loading && (
             <div className="flex items-center justify-center gap-3 px-6 py-12 text-muted-foreground">

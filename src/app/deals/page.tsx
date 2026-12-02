@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import { toast } from "sonner";
 import { useUser } from "@clerk/nextjs";
-import { Search, Plus, MoreVertical, Pencil, Trash2, Users, Building2 } from "lucide-react";
+import { Search, Plus, MoreVertical, Pencil, Trash2, Users, Building2, Table2, Columns3 } from "lucide-react";
 import { Deal, Creator, Company } from "@/lib/types";
 import { createDeal, deleteDeal, listDeals, listCreators, listCompanies, updateDeal, type DealWithRefs } from "@/actions";
 import { textColumn, type DataColumn } from "@/components/data-table-columns";
@@ -95,10 +95,14 @@ export default function DealsPage() {
   const [loaded, setLoaded] = useState(false);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
+  const [viewMode, setViewMode] = useState<"table" | "board">("table");
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<DealWithRefs | null>(null);
   const [form, setForm] = useState<DealForm>(() => freshForm());
   const [saving, setSaving] = useState(false);
+  const [savingDealId, setSavingDealId] = useState<string | null>(null);
+  const [draggedDealId, setDraggedDealId] = useState<string | null>(null);
+  const [dragOverColumn, setDragOverColumn] = useState<string | null>(null);
 
   const load = React.useCallback(async () => {
     try {
@@ -131,6 +135,34 @@ export default function DealsPage() {
         )
       )
     : deals;
+
+  const boardColumns: {
+    key: string;
+    label: string;
+    status: string | null;
+    deals: DealWithRefs[];
+  }[] = [
+    ...new Set([
+      ...dd.options.campaign_status.filter((status) => status.trim()),
+      ...deals
+        .map((deal) => deal.campaign_status)
+        .filter((status): status is string => Boolean(status?.trim())),
+    ]),
+  ].map((status) => ({
+    key: `status:${status}`,
+    label: status,
+    status,
+    deals: filtered.filter((deal) => deal.campaign_status === status),
+  }));
+  const unassignedDeals = filtered.filter((deal) => !deal.campaign_status?.trim());
+  if (unassignedDeals.length > 0) {
+    boardColumns.push({
+      key: "unassigned",
+      label: "Unassigned",
+      status: null,
+      deals: unassignedDeals,
+    });
+  }
 
   function resetForm() {
     setEditing(null);
@@ -199,6 +231,46 @@ export default function DealsPage() {
   }
 
   const companyOptions = companies.map((c) => ({ id: c.id, label: c.name }));
+
+  function startEditing(deal: DealWithRefs) {
+    setEditing(deal);
+    setForm({
+      creator_ids: deal.creators.map((creator) => creator.id),
+      company_id: deal.company_id ?? "",
+      campaign: deal.campaign ?? "",
+      deal_value: deal.deal_value != null ? String(deal.deal_value) : "",
+      agency_commission: deal.agency_commission != null ? String(deal.agency_commission) : "",
+      campaign_status: deal.campaign_status ?? "Pitched",
+      invoice_status: deal.invoice_status ?? "Not Sent",
+      payment_status: deal.payment_status ?? "Pending",
+      due_date: deal.due_date ?? "",
+      completion_date: deal.completion_date ?? "",
+      notes: deal.notes ?? "",
+    });
+    setDialogOpen(true);
+  }
+
+  async function moveDealToStatus(dealId: string, status: string | null) {
+    if (!isAdmin || savingDealId) return;
+    const deal = deals.find((item) => item.id === dealId);
+    if (!deal || deal.campaign_status === status) return;
+
+    setSavingDealId(dealId);
+    try {
+      await updateDeal(dealId, { campaign_status: status });
+      setDeals((current) =>
+        current.map((item) =>
+          item.id === dealId ? { ...item, campaign_status: status } : item
+        )
+      );
+      toast.success("Updated deal status");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not update deal status");
+    } finally {
+      setSavingDealId(null);
+      setDraggedDealId(null);
+    }
+  }
 
   const columns: DataColumn<DealWithRefs>[] = [
     {
@@ -277,23 +349,7 @@ export default function DealsPage() {
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="glass-strong">
               <DropdownMenuItem
-                onClick={() => {
-                  setEditing(deal);
-                  setForm({
-                    creator_ids: deal.creators.map((c) => c.id),
-                    company_id: deal.company_id ?? "",
-                    campaign: deal.campaign ?? "",
-                    deal_value: deal.deal_value != null ? String(deal.deal_value) : "",
-                    agency_commission: deal.agency_commission != null ? String(deal.agency_commission) : "",
-                    campaign_status: deal.campaign_status ?? "Pitched",
-                    invoice_status: deal.invoice_status ?? "Not Sent",
-                    payment_status: deal.payment_status ?? "Pending",
-                    due_date: deal.due_date ?? "",
-                    completion_date: deal.completion_date ?? "",
-                    notes: deal.notes ?? "",
-                  });
-                  setDialogOpen(true);
-                }}
+                onClick={() => startEditing(deal)}
               >
                 <Pencil className="size-4" /> Edit
               </DropdownMenuItem>
@@ -478,65 +534,190 @@ export default function DealsPage() {
 
       <Card className="glass flex min-h-0 flex-1 flex-col">
         <CardHeader>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Search className="size-4 text-muted-foreground" />
             <Input
               placeholder="Search deals…"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              className="w-full sm:w-72"
+              className="w-full sm:w-72 sm:flex-1"
             />
-            <ColumnSettings
-              columns={all}
-              hidden={hidden}
-              onToggle={toggleColumn}
-              onRename={renameColumn}
-            />
-            <ResetColumnsButton onReset={reset} visible={canReset} />
+            <div className="ml-auto flex items-center gap-1">
+              <Button
+                type="button"
+                variant={viewMode === "table" ? "secondary" : "ghost"}
+                aria-pressed={viewMode === "table"}
+                onClick={() => setViewMode("table")}
+              >
+                <Table2 className="size-4" />
+                Table
+              </Button>
+              <Button
+                type="button"
+                variant={viewMode === "board" ? "secondary" : "ghost"}
+                aria-pressed={viewMode === "board"}
+                onClick={() => setViewMode("board")}
+              >
+                <Columns3 className="size-4" />
+                Board
+              </Button>
+              {viewMode === "table" && (
+                <>
+                  <ColumnSettings
+                    columns={all}
+                    hidden={hidden}
+                    onToggle={toggleColumn}
+                    onRename={renameColumn}
+                  />
+                  <ResetColumnsButton onReset={reset} visible={canReset} />
+                </>
+              )}
+            </div>
           </div>
         </CardHeader>
         <CardContent className="flex min-h-0 flex-1 flex-col p-0">
-          <div className="min-h-0 flex-1 overflow-auto">
-            <Table>
-              <TableHeader className="sticky top-0 z-10 bg-card/60 backdrop-blur-xl">
-                <TableRow className="hover:bg-transparent">
-                  {ordered.map((col, i) => (
-                    <DraggableTableHead
-                      key={col.key}
-                      columnKey={col.key}
-                      drag={drag}
-                      className={cn(
-                        i === 0 && "pl-6",
-                        i === ordered.length - 1 && "pr-6",
-                        col.align === "right" && "text-right"
-                      )}
-                    >
-                      {col.label}
-                    </DraggableTableHead>
-                  ))}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filtered.map((row) => (
-                  <TableRow key={row.id} className="hover:bg-accent/40">
+          {viewMode === "table" ? (
+            <div className="min-h-0 flex-1 overflow-auto">
+              <Table>
+                <TableHeader className="sticky top-0 z-10 bg-card/60 backdrop-blur-xl">
+                  <TableRow className="hover:bg-transparent">
                     {ordered.map((col, i) => (
-                      <TableCell
+                      <DraggableTableHead
                         key={col.key}
+                        columnKey={col.key}
+                        drag={drag}
                         className={cn(
-                          col.cellClassName,
                           i === 0 && "pl-6",
                           i === ordered.length - 1 && "pr-6",
                           col.align === "right" && "text-right"
                         )}
                       >
-                        {col.render(row)}
-                      </TableCell>
+                        {col.label}
+                      </DraggableTableHead>
                     ))}
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+                </TableHeader>
+                <TableBody>
+                  {filtered.map((row) => (
+                    <TableRow key={row.id} className="hover:bg-accent/40">
+                      {ordered.map((col, i) => (
+                        <TableCell
+                          key={col.key}
+                          className={cn(
+                            col.cellClassName,
+                            i === 0 && "pl-6",
+                            i === ordered.length - 1 && "pr-6",
+                            col.align === "right" && "text-right"
+                          )}
+                        >
+                          {col.render(row)}
+                        </TableCell>
+                      ))}
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          ) : (
+            <div className="flex min-h-0 flex-1 items-start gap-4 overflow-x-auto p-4">
+              {boardColumns.map((column) => (
+                <section
+                  key={column.key}
+                  aria-label={`${column.label} deals`}
+                  onDragOver={(event) => {
+                    if (!isAdmin || savingDealId) return;
+                    event.preventDefault();
+                    setDragOverColumn(column.key);
+                  }}
+                  onDragLeave={() => setDragOverColumn((current) => current === column.key ? null : current)}
+                  onDrop={(event) => {
+                    if (!isAdmin || savingDealId) return;
+                    event.preventDefault();
+                    setDragOverColumn(null);
+                    const dealId = event.dataTransfer.getData("text/plain") || draggedDealId;
+                    if (dealId) void moveDealToStatus(dealId, column.status);
+                  }}
+                  className={cn(
+                    "flex min-h-64 w-72 shrink-0 flex-col rounded-xl border border-border/50 bg-muted/20 p-3 transition-colors",
+                    dragOverColumn === column.key && "border-primary/60 bg-accent/50"
+                  )}
+                >
+                  <div className="mb-3 flex items-center justify-between gap-2">
+                    <h2 className="truncate font-medium">{column.label}</h2>
+                    <Badge variant="outline" className="tabular-nums">{column.deals.length}</Badge>
+                  </div>
+                  <div className="flex flex-1 flex-col gap-3">
+                    {column.deals.map((deal) => (
+                      <article
+                        key={deal.id}
+                        draggable={isAdmin && savingDealId === null}
+                        onDragStart={(event) => {
+                          if (!isAdmin) return;
+                          event.dataTransfer.setData("text/plain", deal.id);
+                          event.dataTransfer.effectAllowed = "move";
+                          setDraggedDealId(deal.id);
+                        }}
+                        onDragEnd={() => {
+                          setDraggedDealId(null);
+                          setDragOverColumn(null);
+                        }}
+                        className={cn(
+                          "rounded-lg border border-border/50 bg-card p-3 shadow-sm",
+                          isAdmin && "cursor-grab active:cursor-grabbing",
+                          draggedDealId === deal.id && "opacity-50"
+                        )}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <h3 className="min-w-0 font-medium leading-snug">
+                            {deal.campaign || "Untitled campaign"}
+                          </h3>
+                          {isAdmin && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              aria-label={`Edit ${deal.campaign || "deal"}`}
+                              onClick={() => startEditing(deal)}
+                            >
+                              <Pencil className="size-4" />
+                            </Button>
+                          )}
+                        </div>
+                        <p className="mt-1 truncate text-sm text-muted-foreground">
+                          {deal.companies?.name || "No company"}
+                        </p>
+                        {deal.creators.length > 0 && (
+                          <p className="mt-1 truncate text-sm text-muted-foreground">
+                            {deal.creators.map((creator) => creator.creator_name).join(", ")}
+                          </p>
+                        )}
+                        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                          {deal.deal_value != null && (
+                            <span className="text-sm font-medium tabular-nums">
+                              ${deal.deal_value.toLocaleString()}
+                            </span>
+                          )}
+                          {deal.payment_status && (
+                            <Badge className={PAYMENT_COLORS[deal.payment_status] ?? "bg-muted text-muted-foreground"}>
+                              {deal.payment_status}
+                            </Badge>
+                          )}
+                        </div>
+                        {deal.due_date && (
+                          <p className="mt-2 text-xs text-muted-foreground">
+                            Due {new Date(deal.due_date).toLocaleDateString()}
+                          </p>
+                        )}
+                      </article>
+                    ))}
+                    {column.deals.length === 0 && (
+                      <p className="py-6 text-center text-xs text-muted-foreground">No deals</p>
+                    )}
+                  </div>
+                </section>
+              ))}
+            </div>
+          )}
 
           {loading && (
             <div className="flex items-center justify-center gap-3 px-6 py-12 text-muted-foreground">

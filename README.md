@@ -196,7 +196,7 @@ AniCRM uses **14 Supabase tables** with Row Level Security:
 | `user_status` | Presence/status tracking and activity timestamps |
 | `user_preferences` | Per-user notification preferences |
 | `custom_filters` | Saved filter presets |
-| `dropdown_options` | Admin-editable enum values (13 field keys) |
+| `dropdown_options` | Admin-editable dropdown values (14 field keys) |
 
 ---
 

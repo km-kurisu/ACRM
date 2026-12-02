@@ -167,7 +167,7 @@ export default function DropdownsManager() {
     <div>
       <h2 className="text-2xl font-bold tracking-tight">Dropdown Options</h2>
       <p className="mt-1 text-muted-foreground">
-        Edit, add, or remove the choices offered across the CRM&apos;s status and type menus.
+        Edit, add, or remove the choices offered across the CRM&apos;s dropdown menus.
         Removing a value still in use is blocked until records are reassigned; renaming updates
         those records automatically.
       </p>

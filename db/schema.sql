@@ -624,6 +624,8 @@ insert into public.dropdown_options (field_key, value, sort_order) values
     ('priority', 'High', 0),
     ('priority', 'Medium', 1),
     ('priority', 'Low', 2),
+    ('assigned_manager', 'Jay Patel', 0),
+    ('assigned_manager', 'Anurag Dwivedi', 1),
     ('interested_in_exclusive_mgmt', 'Yes', 0),
     ('interested_in_exclusive_mgmt', 'No', 1),
     ('interested_in_exclusive_mgmt', 'Maybe', 2),

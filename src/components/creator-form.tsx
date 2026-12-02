@@ -321,7 +321,13 @@ export function CreatorFormFields({
         </div>
         <div className="grid gap-2">
           <Label htmlFor="c-manager">Assigned Manager</Label>
-          <Input id="c-manager" value={values.assigned_manager} onChange={(e) => set({ assigned_manager: e.target.value })} />
+          <EnumSelect
+            id="c-manager"
+            value={values.assigned_manager}
+            onChange={(v) => set({ assigned_manager: v })}
+            options={dd.options.assigned_manager}
+            allowBlank
+          />
         </div>
       </div>
 
