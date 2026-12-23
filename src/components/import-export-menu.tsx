@@ -33,6 +33,7 @@ type ImportExportMenuProps = {
   canImport?: boolean;
   onImported?: () => void | Promise<void>;
   fileName?: string;
+  recordLabel?: string;
 };
 
 export function ImportExportMenu({
@@ -40,6 +41,7 @@ export function ImportExportMenu({
   canImport = false,
   onImported,
   fileName = "creators",
+  recordLabel = "creator",
 }: ImportExportMenuProps) {
   const [dialogOpen, setDialogOpen] = React.useState(false);
   const [busy, setBusy] = React.useState<"csv" | "excel" | "import" | null>(null);
@@ -58,7 +60,7 @@ export function ImportExportMenu({
       const name = `${fileName}-${fileStamp}.${format === "csv" ? "csv" : "xlsx"}`;
       if (format === "csv") exportCreatorsToCsv(rows, name);
       else await exportCreatorsToExcel(rows, name);
-      toast.success(`Exported ${rows.length} creator${rows.length === 1 ? "" : "s"}`);
+      toast.success(`Exported ${rows.length} ${recordLabel}${rows.length === 1 ? "" : "s"}`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Could not export the file");
     } finally {
@@ -72,7 +74,7 @@ export function ImportExportMenu({
       const result = await parseCreatorSpreadsheet(file);
       setPreview(result);
       if (result.creators.length === 0) {
-        toast.error("No valid creator rows were found in that file");
+        toast.error(`No valid ${recordLabel} rows were found in that file`);
       }
     } catch (err) {
       setPreview(null);
@@ -88,7 +90,7 @@ export function ImportExportMenu({
     setBusy("import");
     try {
       const count = await importCreators(preview.creators);
-      toast.success(`Imported ${count} creator${count === 1 ? "" : "s"}`);
+      toast.success(`Imported ${count} ${recordLabel}${count === 1 ? "" : "s"}`);
       setDialogOpen(false);
       setPreview(null);
       await onImported?.();

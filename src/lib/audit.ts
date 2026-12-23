@@ -7,6 +7,7 @@ export type AuditAction = "create" | "update" | "delete" | "import";
 
 export type AuditEntity =
   | "creator"
+  | "cosplayer"
   | "company"
   | "deal"
   | "outreach"

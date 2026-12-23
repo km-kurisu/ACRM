@@ -23,6 +23,7 @@ const NAV = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/master-data", label: "Master Data", icon: Database },
   { href: "/creators", label: "Creators", icon: Users },
+  { href: "/cosplayers", label: "Cosplayers", icon: Users },
   { href: "/companies", label: "Companies", icon: Building2 },
   { href: "/pages", label: "Pages", icon: FileSpreadsheet },
   { href: "/deals", label: "Deals", icon: Handshake },
@@ -51,7 +52,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         <div className="flex h-16 items-center gap-2 border-b border-border/40 px-6">
           <Origami />
           <Link href="/dashboard" className="text-lg font-bold tracking-tight">
-            AniCRM
+            OtakuMantra CRM
           </Link>
         </div>
 
@@ -114,7 +115,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
               <SheetHeader>
                 <SheetTitle className="flex items-center gap-2">
                   <BrandMark />
-                  <span>AniCRM</span>
+                  <span>OtakuMantra CRM</span>
                 </SheetTitle>
               </SheetHeader>
               <nav className="mt-6 flex flex-col gap-1">
@@ -153,7 +154,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
             </SheetContent>
           </Sheet>
           <Link href="/dashboard" className="flex items-center gap-2 text-lg font-bold tracking-tight">
-            <span>AnimeCRM</span>
+            <span>OtakuMantra CRM</span>
           </Link>
         </div>
         <div className="flex items-center gap-1">
@@ -169,9 +170,9 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           <div className="mx-auto flex w-full max-w-5xl flex-col items-center justify-between gap-3 px-4 py-6 text-sm text-muted-foreground sm:flex-row sm:px-6">
             <div className="flex items-center gap-2">
               <Origami className="size-4" />
-              <span>AniCRM — Anime Creator Agency</span>
+              <span>OtakuMantra CRM — Anime Creator Agency</span>
             </div>
-            <span>© {new Date().getFullYear()} AniCRM</span>
+            <span>© {new Date().getFullYear()} OtakuMantra CRM</span>
           </div>
         </footer>
       </div>

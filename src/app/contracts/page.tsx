@@ -38,6 +38,7 @@ import {
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { EnumSelect } from "@/components/enum-select";
 import { pickOption, useDropdownOptions } from "@/lib/use-dropdown-options";
+import { TablePagination, useTablePagination } from "@/components/table-pagination";
 
 type ContractForm = {
   creator_id: string;
@@ -111,6 +112,7 @@ export default function ContractsPage() {
         )
       )
     : contracts;
+  const pagination = useTablePagination(filtered);
 
   function resetForm() {
     setEditing(null);
@@ -390,7 +392,7 @@ export default function ContractsPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filtered.map((row) => (
+                {pagination.pageItems.map((row) => (
                   <TableRow key={row.id} className="hover:bg-accent/40">
                     {ordered.map((col, i) => (
                       <TableCell
@@ -410,6 +412,12 @@ export default function ContractsPage() {
               </TableBody>
             </Table>
           </div>
+          <TablePagination
+            page={pagination.page}
+            pageSize={pagination.pageSize}
+            total={filtered.length}
+            onPageChange={pagination.setPage}
+          />
 
           {loading && (
             <div className="flex items-center justify-center gap-3 px-6 py-12 text-muted-foreground">

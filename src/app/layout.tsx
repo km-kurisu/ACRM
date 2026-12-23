@@ -10,8 +10,8 @@ import { cn } from "@/lib/utils";
 const geist = Geist({subsets:['latin'],variable:'--font-sans'});
 
 export const metadata: Metadata = {
-  title: "AnimeCRM",
-  description: "CRM for creators and campaigns",
+  title: "OtakuMantra CRM",
+  description: "OtakuMantra CRM for creators and campaigns",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

@@ -34,6 +34,7 @@ import {
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import { Checkbox } from "@/components/ui/checkbox";
+import { TablePagination, useTablePagination } from "@/components/table-pagination";
 
 type ContactForm = {
   name: string;
@@ -95,6 +96,7 @@ export default function CompaniesPage() {
       await load();
     })();
   }, [load]);
+  const pagination = useTablePagination(companies);
 
   function resetForm() {
     setEditing(null);
@@ -391,7 +393,7 @@ export default function CompaniesPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {companies.map((row) => (
+                {pagination.pageItems.map((row) => (
                   <TableRow key={row.id} className="hover:bg-accent/40">
                     {ordered.map((col, i) => (
                       <TableCell
@@ -411,6 +413,12 @@ export default function CompaniesPage() {
               </TableBody>
             </Table>
           </div>
+          <TablePagination
+            page={pagination.page}
+            pageSize={pagination.pageSize}
+            total={companies.length}
+            onPageChange={pagination.setPage}
+          />
 
           {loading && (
             <div className="flex items-center justify-center gap-3 px-6 py-12 text-muted-foreground">

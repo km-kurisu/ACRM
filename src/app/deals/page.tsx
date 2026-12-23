@@ -40,6 +40,7 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
 } from "@/components/ui/dropdown-menu";
+import { TablePagination, useTablePagination } from "@/components/table-pagination";
 
 type DealForm = {
   creator_ids: string[];
@@ -135,6 +136,7 @@ export default function DealsPage() {
         )
       )
     : deals;
+  const pagination = useTablePagination(filtered);
 
   const boardColumns: {
     key: string;
@@ -577,8 +579,9 @@ export default function DealsPage() {
         </CardHeader>
         <CardContent className="flex min-h-0 flex-1 flex-col p-0">
           {viewMode === "table" ? (
-            <div className="min-h-0 flex-1 overflow-auto">
-              <Table>
+            <>
+              <div className="min-h-0 flex-1 overflow-auto">
+                <Table>
                 <TableHeader className="sticky top-0 z-10 bg-card/60 backdrop-blur-xl">
                   <TableRow className="hover:bg-transparent">
                     {ordered.map((col, i) => (
@@ -598,7 +601,7 @@ export default function DealsPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {filtered.map((row) => (
+                  {pagination.pageItems.map((row) => (
                     <TableRow key={row.id} className="hover:bg-accent/40">
                       {ordered.map((col, i) => (
                         <TableCell
@@ -616,8 +619,15 @@ export default function DealsPage() {
                     </TableRow>
                   ))}
                 </TableBody>
-              </Table>
-            </div>
+                </Table>
+              </div>
+              <TablePagination
+                page={pagination.page}
+                pageSize={pagination.pageSize}
+                total={filtered.length}
+                onPageChange={pagination.setPage}
+              />
+            </>
           ) : (
             <div className="flex min-h-0 flex-1 items-start gap-4 overflow-x-auto p-4">
               {boardColumns.map((column) => (

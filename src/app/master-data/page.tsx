@@ -45,6 +45,7 @@ import { listCustomFilters } from "@/actions";
 import { CustomFilterPicker, useActiveFilterIds } from "@/components/custom-filter-picker";
 import { matchesFilter, type CustomFilter } from "@/lib/custom-filters";
 import { ImportExportMenu } from "@/components/import-export-menu";
+import { TablePagination, useTablePagination } from "@/components/table-pagination";
 
 const TABLE_KEY = "master_data";
 
@@ -120,6 +121,7 @@ function MasterDataInner() {
         )
       )
     : customFiltered;
+  const pagination = useTablePagination(filtered);
 
   function resetForm() {
     setEditing(null);
@@ -373,7 +375,7 @@ function MasterDataInner() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filtered.map((row) => (
+                {pagination.pageItems.map((row) => (
                   <TableRow key={row.id} className="hover:bg-accent/40">
                     {ordered.map((col, i) => (
                       <TableCell
@@ -393,6 +395,12 @@ function MasterDataInner() {
               </TableBody>
             </Table>
           </div>
+          <TablePagination
+            page={pagination.page}
+            pageSize={pagination.pageSize}
+            total={filtered.length}
+            onPageChange={pagination.setPage}
+          />
 
           {loading && (
             <div className="flex items-center justify-center gap-3 px-6 py-12 text-muted-foreground">

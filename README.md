@@ -1,6 +1,6 @@
 <div align="center">
 
-# AniCRM
+# OtakuMantra CRM
 
 **A modern CRM built for anime creator agencies — manage creators, outreach, contracts, and brand deals in one place.**
 
@@ -15,13 +15,13 @@
 
 ---
 
-## What is AniCRM?
+## What is OtakuMantra CRM?
 
-AniCRM is a full-featured CRM tailored for **anime content creator agencies**. It replaces spreadsheet-based workflows with a proper web application that manages the entire lifecycle:
+OtakuMantra CRM is a full-featured CRM tailored for **anime content creator agencies**. It replaces spreadsheet-based workflows with a proper web application that manages the entire lifecycle:
 
 **Prospect** creators -> **Reach out** -> **Negotiate** contracts -> **Sign** brand deals -> **Track** campaigns and payments.
 
-Whether you're scouting cosplay creators on Instagram or managing a multi-creator brand deal with an agency commission, AniCRM gives your team a single source of truth.
+Whether you're scouting cosplay creators on Instagram or managing a multi-creator brand deal with an agency commission, OtakuMantra CRM gives your team a single source of truth.
 
 ---
 
@@ -30,6 +30,7 @@ Whether you're scouting cosplay creators on Instagram or managing a multi-creato
 ### Creator Management
 - Full CRUD for anime content creators with 25+ fields (social handles, followers, engagement rates, niche, location, payment details)
 - Read-only **Creators** table for browsing, plus a spreadsheet-like **Master Data** view for admins
+- Separate **Cosplayers** roster with the same profile fields, stored independently from Creators
 - Bulk import creators from CSV or Excel, and export the current view to CSV or Excel
 - Individual creator detail pages with linked outreach, contracts, and deals
 
@@ -139,6 +140,7 @@ anime-agency-crm/
     │   ├── creators/
     │   │   ├── page.tsx            # Creators list (read-only)
     │   │   └── [id]/page.tsx       # Creator detail + linked records
+    │   ├── cosplayers/page.tsx     # Separate Cosplayers roster
     │   ├── companies/page.tsx      # Companies CRUD
     │   ├── pages/page.tsx          # Social pages aggregation
     │   ├── deals/page.tsx          # Deals CRUD (multi-creator)
@@ -178,13 +180,14 @@ anime-agency-crm/
 
 ## Database Schema
 
-AniCRM uses **14 Supabase tables** with Row Level Security:
+OtakuMantra CRM uses **18 Supabase tables** with Row Level Security:
 
 | Table | Purpose |
 |-------|---------|
 | `users` | Mirror of Clerk users with roles (admin/member/viewer) |
 | `custom_roles` | Admin-created roles with permissions and workspace access |
 | `creators` | Anime content creators (master data) |
+| `cosplayers` | Separate cosplay creator roster |
 | `outreach` | Communication/contact history per creator |
 | `contracts` | Management contracts with creators |
 | `companies` | Brand/company profiles |
@@ -197,6 +200,8 @@ AniCRM uses **14 Supabase tables** with Row Level Security:
 | `user_preferences` | Per-user notification preferences |
 | `custom_filters` | Saved filter presets |
 | `dropdown_options` | Admin-editable dropdown values (14 field keys) |
+| `table_view_prefs` | Per-user table column preferences |
+| `audit_logs` | Workspace-scoped audit history |
 
 ---
 
@@ -256,6 +261,7 @@ Run the schema in the **Supabase SQL Editor**:
 3. Paste into Supabase Dashboard > SQL Editor > New query > Run
 
 This creates all tables, RLS policies, indexes, and default data. Safe to re-run (idempotent).
+For an existing deployment, also apply `db/cosplayers.sql` to create and secure the separate Cosplayers roster.
 
 ### 6. Seed dev data (optional)
 

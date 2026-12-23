@@ -14,6 +14,7 @@ import { useTableView } from "@/lib/use-table-view";
 import { cn } from "@/lib/utils";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { textColumn, type DataColumn } from "@/components/data-table-columns";
+import { TablePagination, useTablePagination } from "@/components/table-pagination";
 
 function followerCount(value: number | null | undefined) {
   return value != null && value > 0 ? value.toLocaleString("en-IN") : "—";
@@ -38,6 +39,7 @@ function PagesInner() {
   }, []);
 
   const filtered = platform === "all" ? rows : rows.filter((r) => r.platform === platform);
+  const pagination = useTablePagination(filtered);
 
   const columns: DataColumn<CreatorPageRow>[] = [
     {
@@ -171,7 +173,7 @@ function PagesInner() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filtered.map((row) => (
+                {pagination.pageItems.map((row) => (
                   <TableRow key={`${row.creator_id}-${row.platform}`} className="hover:bg-accent/40">
                     {ordered.map((col, i) => (
                       <TableCell
@@ -191,6 +193,12 @@ function PagesInner() {
               </TableBody>
             </Table>
           </div>
+          <TablePagination
+            page={pagination.page}
+            pageSize={pagination.pageSize}
+            total={filtered.length}
+            onPageChange={pagination.setPage}
+          />
 
           {loading && (
             <div className="flex items-center justify-center gap-3 px-6 py-12 text-muted-foreground">

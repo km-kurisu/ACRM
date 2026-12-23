@@ -45,6 +45,9 @@ next-env.d.ts
 .vscode
 
 /docs
+!/docs/
+/docs/*
+!/docs/recent-changes-2026-11-01-to-2026-12-23.md
 
 AGENTS.md
 CLAUDE.md

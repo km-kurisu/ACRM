@@ -1,4 +1,4 @@
--- Audit log migration for existing AniCRM databases.
+-- Audit log migration for existing OtakuMantra CRM databases.
 -- Safe to run repeatedly.
 
 create table if not exists public.audit_logs (

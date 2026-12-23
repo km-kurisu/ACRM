@@ -31,9 +31,8 @@ import {
   createDeal,
   updateDeal,
   deleteDeal,
-  listCompanies,
+  listCompanyOptions,
   type MasterDataRow,
-  listMasterData,
 } from "@/actions";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -124,7 +123,7 @@ export default function CreatorDetailPage() {
   const [outreach, setOutreach] = useState<Outreach[]>([]);
   const [contracts, setContracts] = useState<Contract[]>([]);
   const [deals, setDeals] = useState<Deal[]>([]);
-  const [companies, setCompanies] = useState<Company[]>([]);
+  const [companies, setCompanies] = useState<Pick<Company, "id" | "name">[]>([]);
   const [loading, setLoading] = useState(true);
 
   const [creatorDialogOpen, setCreatorDialogOpen] = useState(false);
@@ -172,16 +171,37 @@ export default function CreatorDetailPage() {
 
   const load = useCallback(async () => {
     try {
-      const [c, rows, o, ct, dl, comp] = await Promise.all([
+      const [c, o, ct, dl, comp] = await Promise.all([
         getCreator(id),
-        listMasterData(),
         listOutreachByCreator(id),
         listContractsByCreator(id),
         listDealsByCreator(id),
-        listCompanies(),
+        listCompanyOptions(),
       ]);
       setCreator(c);
-      setMasterRow(rows.find((r) => r.id === id) ?? null);
+      if (c) {
+        const sortedOutreach = [...o].sort(
+          (a, b) =>
+            (b.date_contacted ?? "").localeCompare(a.date_contacted ?? "") ||
+            b.created_at.localeCompare(a.created_at)
+        );
+        const latestOutreach = sortedOutreach[0] ?? null;
+        setMasterRow({
+          ...c,
+          total_reach: (c.followers_instagram ?? 0) + (c.followers_youtube ?? 0),
+          management_status: ct.some((contract) => contract.contract_status === "Active")
+            ? "Signed"
+            : latestOutreach
+              ? latestOutreach.current_status ?? "Contacted"
+              : "Prospect",
+          date_first_contacted: sortedOutreach.at(-1)?.date_contacted ?? null,
+          next_follow_up_date: latestOutreach?.next_follow_up_date ?? null,
+          outreach_outcome: latestOutreach?.current_status ?? null,
+          contract_status: ct[0]?.contract_status ?? null,
+        });
+      } else {
+        setMasterRow(null);
+      }
       setOutreach(o);
       setContracts(ct);
       setDeals(dl);

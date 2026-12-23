@@ -1,4 +1,4 @@
--- Workspace migration for existing AniCRM databases.
+-- Workspace migration for existing OtakuMantra CRM databases.
 -- Safe to run repeatedly. Apply after the base schema is installed.
 -- Adds workspace membership, Writers Den, and workspace scoping.
 
@@ -44,7 +44,7 @@ declare
     default_workspace constant text := '00000000-0000-0000-0000-000000000001';
 begin
     foreach t in array array[
-        'creators', 'companies', 'deals', 'outreach', 'contracts',
+        'creators', 'cosplayers', 'companies', 'deals', 'outreach', 'contracts',
         'custom_filters', 'audit_logs'
     ] loop
         if to_regclass('public.' || t) is not null then
@@ -71,6 +71,9 @@ create index if not exists idx_contracts_workspace on public.contracts (workspac
 
 do $$
 begin
+    if to_regclass('public.cosplayers') is not null then
+        execute 'create index if not exists idx_cosplayers_workspace on public.cosplayers (workspace_id, created_at desc)';
+    end if;
     if to_regclass('public.custom_filters') is not null then
         execute 'create index if not exists idx_custom_filters_workspace on public.custom_filters (workspace_id, created_at desc)';
     end if;

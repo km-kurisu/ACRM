@@ -5,7 +5,7 @@ import { clerkClient } from "@clerk/nextjs/server";
 import { db } from "@/lib/server";
 import { ensureUserRow } from "@/lib/user-sync";
 import { requireAdmin, requireUser } from "@/lib/rbac-server";
-import type { Creator, Company, CompanyContactInput, CompanyInput, CompanyWithContacts, Deal, Outreach, Contract, CreatorSummary, CompanySummary } from "@/lib/types";
+import type { Creator, Cosplayer, Company, CompanyContactInput, CompanyInput, CompanyWithContacts, Deal, Outreach, Contract, CreatorSummary, CompanySummary } from "@/lib/types";
 import {
   DROPDOWN_FIELD_KEYS,
   DROPDOWN_FIELDS,
@@ -98,7 +98,10 @@ type ContractRow = { creator_id: string | null; contract_status: string | null; 
 
 const OUTREACH_COLUMNS = "creator_id, date_contacted, next_follow_up_date, current_status, outcome, created_at";
 
-const byRecency = (a: OutreachRow, b: OutreachRow) =>
+const byRecency = (
+  a: { date_contacted?: string | null; created_at: string },
+  b: { date_contacted?: string | null; created_at: string }
+) =>
   (b.date_contacted ?? "").localeCompare(a.date_contacted ?? "") || b.created_at.localeCompare(a.created_at);
 
 function revalidateAll() {
@@ -109,6 +112,7 @@ function revalidateAll() {
   revalidatePath("/deals");
   revalidatePath("/companies");
   revalidatePath("/creators");
+  revalidatePath("/cosplayers");
 }
 
 export type OutreachWithCreator = Outreach & { creators: CreatorSummary | null };
@@ -116,6 +120,15 @@ export type DealWithRefs = Deal & { creators: CreatorSummary[]; companies: Compa
 export type ContractWithCreator = Contract & { creators: CreatorSummary | null };
 
 export type MasterDataRow = Creator & {
+  total_reach: number;
+  management_status: string | null;
+  date_first_contacted: string | null;
+  next_follow_up_date: string | null;
+  outreach_outcome: string | null;
+  contract_status: string | null;
+};
+
+export type CosplayerRow = Cosplayer & {
   total_reach: number;
   management_status: string | null;
   date_first_contacted: string | null;
@@ -272,6 +285,155 @@ export async function deleteCreator(id: string) {
   revalidateAll();
 }
 
+// ---------- Cosplayers ----------
+
+const COSPLAYER_FIELDS = [
+  "creator_name",
+  "creator_type",
+  "instagram",
+  "youtube",
+  "x_twitter",
+  "other_platforms",
+  "email",
+  "phone_number",
+  "city",
+  "state",
+  "country",
+  "niche",
+  "followers_instagram",
+  "followers_youtube",
+  "engagement_rate",
+  "primary_content_type",
+  "languages",
+  "interested_in_exclusive_mgmt",
+  "rate_card_received",
+  "gst_available",
+  "payment_details_received",
+  "priority",
+  "assigned_manager",
+  "notes",
+] satisfies (keyof Cosplayer)[];
+
+function sanitizeCosplayerInput(input: Partial<Cosplayer>): Partial<Cosplayer> {
+  if (!input || typeof input !== "object") throw new Error("Invalid cosplayer data");
+  const payload: Partial<Cosplayer> = {};
+  for (const key of COSPLAYER_FIELDS) {
+    if (input[key] !== undefined) Object.assign(payload, { [key]: input[key] });
+  }
+  if (payload.creator_name !== undefined) {
+    const name = payload.creator_name.trim();
+    if (!name) throw new Error("Cosplayer name is required");
+    payload.creator_name = name;
+  }
+  return payload;
+}
+
+export async function listCosplayers(): Promise<CosplayerRow[]> {
+  const userId = await requireUser();
+  const workspaceId = await getActiveWorkspaceId(userId);
+  const cosplayers = await rows<Cosplayer>(
+    db
+      .from("cosplayers")
+      .select("*")
+      .eq("workspace_id", workspaceId)
+      .order("created_at", { ascending: false })
+  );
+
+  return cosplayers.map((cosplayer) => ({
+    ...cosplayer,
+    total_reach:
+      (cosplayer.followers_instagram ?? 0) + (cosplayer.followers_youtube ?? 0),
+    management_status: "Prospect",
+    date_first_contacted: null,
+    next_follow_up_date: null,
+    outreach_outcome: null,
+    contract_status: null,
+  }));
+}
+
+export async function createCosplayer(input: Partial<Cosplayer>) {
+  const actorId = await requireAdmin();
+  const workspaceId = await getActiveWorkspaceId(actorId);
+  const payload = sanitizeCosplayerInput(input);
+  if (!payload.creator_name) throw new Error("Cosplayer name is required");
+  const { data, error } = await db
+    .from("cosplayers")
+    .insert([{ ...payload, workspace_id: workspaceId }])
+    .select("id")
+    .single();
+  if (error) fail(error);
+  await writeAuditLog({
+    actorId,
+    workspaceId,
+    action: "create",
+    entityType: "cosplayer",
+    entityId: (data as { id: string }).id,
+    entityLabel: payload.creator_name,
+    changes: { created: payload },
+  });
+  revalidateAll();
+}
+
+export async function updateCosplayer(id: string, input: Partial<Cosplayer>) {
+  const actorId = await requireAdmin();
+  const workspaceId = await getActiveWorkspaceId(actorId);
+  const payload = sanitizeCosplayerInput(input);
+  if (Object.keys(payload).length === 0) throw new Error("No cosplayer changes were provided");
+  const { data: before, error: fetchError } = await db
+    .from("cosplayers")
+    .select("*")
+    .eq("id", id)
+    .eq("workspace_id", workspaceId)
+    .maybeSingle();
+  if (fetchError) fail(fetchError);
+  if (!before) throw new Error("Cosplayer not found in this workspace");
+  const { error } = await db
+    .from("cosplayers")
+    .update(payload)
+    .eq("id", id)
+    .eq("workspace_id", workspaceId);
+  if (error) fail(error);
+  await writeAuditLog({
+    actorId,
+    workspaceId,
+    action: "update",
+    entityType: "cosplayer",
+    entityId: id,
+    entityLabel: payload.creator_name ?? (before as Cosplayer).creator_name,
+    changes: { changed: diffValues(before as Record<string, unknown>, payload as Record<string, unknown>) },
+  });
+  revalidateAll();
+}
+
+export async function deleteCosplayer(id: string) {
+  const actorId = await requireAdmin();
+  const workspaceId = await getActiveWorkspaceId(actorId);
+  const { data: before, error: fetchError } = await db
+    .from("cosplayers")
+    .select("*")
+    .eq("id", id)
+    .eq("workspace_id", workspaceId)
+    .maybeSingle();
+  if (fetchError) fail(fetchError);
+  if (!before) throw new Error("Cosplayer not found in this workspace");
+  const { error } = await db
+    .from("cosplayers")
+    .delete()
+    .eq("id", id)
+    .eq("workspace_id", workspaceId);
+  if (error) fail(error);
+  await writeAuditLog({
+    actorId,
+    workspaceId,
+    action: "delete",
+    entityType: "cosplayer",
+    entityId: id,
+    entityLabel: (before as Cosplayer | null)?.creator_name ?? null,
+    changes: { deleted: before ?? {} },
+  });
+  revalidateAll();
+}
+
 // ---------- Companies ----------
 
 export async function listCompanies(): Promise<CompanyWithContacts[]> {
@@ -283,6 +445,18 @@ export async function listCompanies(): Promise<CompanyWithContacts[]> {
       .select("*, company_contacts(*)")
       .eq("workspace_id", workspaceId)
       .order("created_at", { ascending: false })
+  );
+}
+
+export async function listCompanyOptions(): Promise<Pick<Company, "id" | "name">[]> {
+  const userId = await requireUser();
+  const workspaceId = await getActiveWorkspaceId(userId);
+  return rows(
+    db
+      .from("companies")
+      .select("id, name")
+      .eq("workspace_id", workspaceId)
+      .order("name")
   );
 }
 
@@ -775,38 +949,67 @@ export async function deleteContract(id: string) {
 export async function listMasterData(): Promise<MasterDataRow[]> {
   const userId = await requireUser();
   const workspaceId = await getActiveWorkspaceId(userId);
-  const creators = await rows<Creator>(
-    db
-      .from("creators")
-      .select("*")
-      .eq("workspace_id", workspaceId)
-      .order("created_at", { ascending: false })
-  );
-  const outreach = await rows<OutreachRow>(
-    db.from("outreach").select(OUTREACH_COLUMNS).eq("workspace_id", workspaceId)
-  );
-  const contracts = await rows<ContractRow>(
-    db.from("contracts").select("creator_id, contract_status, created_at").eq("workspace_id", workspaceId)
-  );
+  const [creators, outreach, contracts] = await Promise.all([
+    rows<Creator>(
+      db
+        .from("creators")
+        .select("*")
+        .eq("workspace_id", workspaceId)
+        .order("created_at", { ascending: false })
+    ),
+    rows<OutreachRow>(
+      db.from("outreach").select(OUTREACH_COLUMNS).eq("workspace_id", workspaceId)
+    ),
+    rows<ContractRow>(
+      db.from("contracts").select("creator_id, contract_status, created_at").eq("workspace_id", workspaceId)
+    ),
+  ]);
 
-  const outreachByCreator = groupByCreator(outreach);
-  const contractsByCreator = groupByCreator(contracts);
+  const latestOutreachByCreator = new Map<string, OutreachRow>();
+  const firstOutreachByCreator = new Map<string, OutreachRow>();
+  for (const row of outreach) {
+    if (!row.creator_id) continue;
+    const latest = latestOutreachByCreator.get(row.creator_id);
+    if (!latest || byRecency(row, latest) < 0) latestOutreachByCreator.set(row.creator_id, row);
+    const first = firstOutreachByCreator.get(row.creator_id);
+    if (!first || byRecency(row, first) > 0) firstOutreachByCreator.set(row.creator_id, row);
+  }
+
+  const contractSummaryByCreator = new Map<
+    string,
+    { latest: ContractRow; hasActive: boolean }
+  >();
+  for (const row of contracts) {
+    if (!row.creator_id) continue;
+    const current = contractSummaryByCreator.get(row.creator_id);
+    if (!current) {
+      contractSummaryByCreator.set(row.creator_id, {
+        latest: row,
+        hasActive: row.contract_status === "Active",
+      });
+      continue;
+    }
+    if (row.created_at > current.latest.created_at) current.latest = row;
+    if (row.contract_status === "Active") current.hasActive = true;
+  }
 
   return creators.map((c) => {
-    const o = [...(outreachByCreator.get(c.id) ?? [])].sort(byRecency);
-    const latest = o[0] ?? null;
-    const k = [...(contractsByCreator.get(c.id) ?? [])].sort((a, b) => b.created_at.localeCompare(a.created_at));
-    const contract = k[0] ?? null;
-    const signed = k.some((row) => row.contract_status === "Active");
+    const latest = latestOutreachByCreator.get(c.id) ?? null;
+    const first = firstOutreachByCreator.get(c.id) ?? null;
+    const contractSummary = contractSummaryByCreator.get(c.id);
 
     return {
       ...c,
       total_reach: (c.followers_instagram ?? 0) + (c.followers_youtube ?? 0),
-      management_status: signed ? "Signed" : latest ? latest.current_status ?? "Contacted" : "Prospect",
-      date_first_contacted: o.length ? o[o.length - 1].date_contacted ?? null : null,
+      management_status: contractSummary?.hasActive
+        ? "Signed"
+        : latest
+          ? latest.current_status ?? "Contacted"
+          : "Prospect",
+      date_first_contacted: first?.date_contacted ?? null,
       next_follow_up_date: latest?.next_follow_up_date ?? null,
       outreach_outcome: latest?.current_status ?? null,
-      contract_status: contract?.contract_status ?? null,
+      contract_status: contractSummary?.latest.contract_status ?? null,
     };
   });
 }
@@ -927,18 +1130,23 @@ export async function getDashboardOverview(filter?: FilterCondition[]): Promise<
     ? new Set(creators.filter(c => matchesFilter(c as unknown as Record<string, unknown>, active)).map(c => c.id))
     : null;
   const included = (id: string) => !matchingIds || matchingIds.has(id);
-  const outreach = await rows<OutreachRow>(
-    db.from("outreach").select(OUTREACH_COLUMNS).eq("workspace_id", workspaceId)
-  );
-  const contracts = await rows<ContractRow>(
-    db.from("contracts").select("creator_id, contract_status, created_at").eq("workspace_id", workspaceId)
-  );
-  const deals = await rows<Pick<Deal, "id" | "deal_value" | "agency_commission" | "campaign_status">>(
-    db
-      .from("deals")
-      .select("id, deal_value, agency_commission, campaign_status")
-      .eq("workspace_id", workspaceId)
-  );
+  const [outreach, contracts, deals] = await Promise.all([
+    rows<OutreachWithCreator>(
+      db
+        .from("outreach")
+        .select("id, creator_id, contact_method, date_contacted, next_follow_up_date, current_status, created_at, creators(id, creator_name)")
+        .eq("workspace_id", workspaceId)
+    ),
+    rows<ContractRow>(
+      db.from("contracts").select("creator_id, contract_status, created_at").eq("workspace_id", workspaceId)
+    ),
+    rows<Pick<Deal, "id" | "deal_value" | "agency_commission" | "campaign_status">>(
+      db
+        .from("deals")
+        .select("id, deal_value, agency_commission, campaign_status")
+        .eq("workspace_id", workspaceId)
+    ),
+  ]);
   const dealCreators = deals.length
     ? await rows<{ deal_id: string; creator_id: string }>(
         db
@@ -948,8 +1156,13 @@ export async function getDashboardOverview(filter?: FilterCondition[]): Promise<
       )
     : [];
 
-  const outreachByCreator = groupByCreator(outreach);
   const contractsByCreator = groupByCreator(contracts);
+  const latestOutreachByCreator = new Map<string, OutreachWithCreator>();
+  for (const row of outreach) {
+    if (!row.creator_id) continue;
+    const latest = latestOutreachByCreator.get(row.creator_id);
+    if (!latest || byRecency(row, latest) < 0) latestOutreachByCreator.set(row.creator_id, row);
+  }
 
   const visibleOutreach = matchingIds
     ? outreach.filter(o => o.creator_id != null && matchingIds.has(o.creator_id))
@@ -959,7 +1172,7 @@ export async function getDashboardOverview(filter?: FilterCondition[]): Promise<
 
   for (const c of creators) {
     if (!included(c.id)) continue;
-    const latest = [...(outreachByCreator.get(c.id) ?? [])].sort(byRecency)[0] ?? null;
+    const latest = latestOutreachByCreator.get(c.id) ?? null;
     const cons = contractsByCreator.get(c.id) ?? [];
     const hasActive = cons.some((k) => k.contract_status === "Active");
     const hasDraft = cons.some((k) => k.contract_status === "Draft");
@@ -1014,10 +1227,12 @@ export async function getDashboardOverview(filter?: FilterCondition[]): Promise<
     dealValuesByCreator.set(dc.creator_id, (dealValuesByCreator.get(dc.creator_id) ?? 0) + value);
   }
 
-  const allOutreach = await listOutreach();
-  const recentOutreach = matchingIds
-    ? allOutreach.filter(o => o.creators != null && matchingIds.has(o.creators.id))
-    : allOutreach;
+  const recentOutreach = (matchingIds
+    ? outreach.filter((row) => row.creator_id != null && matchingIds.has(row.creator_id))
+    : outreach
+  )
+    .sort((a, b) => b.created_at.localeCompare(a.created_at))
+    .slice(0, 6);
 
   const topCreators = creators
     .filter(c => included(c.id))

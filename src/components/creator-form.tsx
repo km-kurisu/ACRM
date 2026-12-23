@@ -165,9 +165,11 @@ function SectionHeading({ children }: { children: React.ReactNode }) {
 export function CreatorFormFields({
   values,
   onChange,
+  nameLabel = "Creator Name",
 }: {
   values: CreatorFormValues;
   onChange: (v: Partial<CreatorFormValues>) => void;
+  nameLabel?: string;
 }) {
   const dd = useDropdownOptions();
   const set = onChange;
@@ -176,7 +178,7 @@ export function CreatorFormFields({
       {/* Basic Info */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="grid gap-2">
-          <Label htmlFor="c-name">Creator Name *</Label>
+          <Label htmlFor="c-name">{nameLabel} *</Label>
           <Input id="c-name" required value={values.creator_name} onChange={(e) => set({ creator_name: e.target.value })} />
         </div>
         <div className="grid gap-2">

@@ -28,6 +28,8 @@ export type Creator = {
   created_at: string;
 };
 
+export type Cosplayer = Creator;
+
 export type Company = {
   id: string;
   name: string;

@@ -1,5 +1,5 @@
 -- ============================================================
--- Anime Creator Agency CRM — Supabase schema
+-- OtakuMantra CRM — Supabase schema
 -- Run this in the Supabase SQL editor (or `supabase db push`)
 -- Mirrors the workbook: Master Data / Outreach / Confirmed /
 -- Brand Deals / Lists, with Clerk-managed auth (org-based RBAC).
@@ -63,6 +63,39 @@ create table if not exists public.creators (
     gst_available text check (gst_available in ('Yes','No')),
     payment_details_received text check (payment_details_received in ('Yes','No')),
     priority text check (priority in ('High','Medium','Low')),
+    assigned_manager text,
+    notes text,
+    owner_id text references public.users(id) on delete set null,
+    created_at timestamp with time zone not null default timezone('utc'::text, now())
+);
+
+-- ------------------------------------------------------------
+-- cosplayers — separate roster with the same profile fields
+-- ------------------------------------------------------------
+create table if not exists public.cosplayers (
+    id text primary key default gen_random_uuid()::text,
+    creator_name text not null,
+    creator_type text,
+    instagram text,
+    youtube text,
+    x_twitter text,
+    other_platforms text,
+    email text,
+    phone_number text,
+    city text,
+    state text,
+    country text,
+    niche text,
+    followers_instagram numeric(15,2) not null default 0,
+    followers_youtube numeric(15,2) not null default 0,
+    engagement_rate numeric(8,2) default 0,
+    primary_content_type text,
+    languages text,
+    interested_in_exclusive_mgmt text,
+    rate_card_received text,
+    gst_available text,
+    payment_details_received text,
+    priority text,
     assigned_manager text,
     notes text,
     owner_id text references public.users(id) on delete set null,
@@ -183,12 +216,13 @@ end $$;
 -- ------------------------------------------------------------
 -- Row Level Security
 -- All authenticated users in the Clerk org share one agency's
--- dataset (creators/outreach/contracts/deals/companies). RLS
+-- dataset (creators/cosplayers/outreach/contracts/deals/companies). RLS
 -- grants full access to every logged-in user; membership/RBAC
 -- is enforced at the UI layer by the Clerk org role.
 -- ------------------------------------------------------------
 alter table public.users enable row level security;
 alter table public.creators enable row level security;
+alter table public.cosplayers enable row level security;
 alter table public.outreach enable row level security;
 alter table public.contracts enable row level security;
 alter table public.companies enable row level security;
@@ -244,7 +278,7 @@ declare
     t text;
     default_workspace constant text := '00000000-0000-0000-0000-000000000001';
 begin
-    foreach t in array array['creators', 'companies', 'deals', 'outreach', 'contracts'] loop
+    foreach t in array array['creators', 'cosplayers', 'companies', 'deals', 'outreach', 'contracts'] loop
         execute format('alter table public.%I add column if not exists workspace_id uuid', t);
         execute format('update public.%I set workspace_id = %L where workspace_id is null', t, default_workspace);
         execute format('alter table public.%I alter column workspace_id set default %L', t, default_workspace);
@@ -260,6 +294,7 @@ begin
 end $$;
 
 create index if not exists idx_creators_workspace on public.creators (workspace_id, created_at desc);
+create index if not exists idx_cosplayers_workspace on public.cosplayers (workspace_id, created_at desc);
 create index if not exists idx_companies_workspace on public.companies (workspace_id, created_at desc);
 create index if not exists idx_deals_workspace on public.deals (workspace_id, created_at desc);
 create index if not exists idx_outreach_workspace on public.outreach (workspace_id, created_at desc);
@@ -356,6 +391,32 @@ create policy "creators update admin" on public.creators
     );
 
 create policy "creators delete admin" on public.creators
+    for delete using (
+        auth.uid() is not null and
+        (auth.jwt() -> 'metadata' ->> 'role') = 'admin'
+    );
+
+drop policy if exists "cosplayers select authenticated" on public.cosplayers;
+drop policy if exists "cosplayers insert admin" on public.cosplayers;
+drop policy if exists "cosplayers update admin" on public.cosplayers;
+drop policy if exists "cosplayers delete admin" on public.cosplayers;
+
+create policy "cosplayers select authenticated" on public.cosplayers
+    for select using (auth.uid() is not null);
+
+create policy "cosplayers insert admin" on public.cosplayers
+    for insert with check (
+        auth.uid() is not null and
+        (auth.jwt() -> 'metadata' ->> 'role') = 'admin'
+    );
+
+create policy "cosplayers update admin" on public.cosplayers
+    for update using (
+        auth.uid() is not null and
+        (auth.jwt() -> 'metadata' ->> 'role') = 'admin'
+    );
+
+create policy "cosplayers delete admin" on public.cosplayers
     for delete using (
         auth.uid() is not null and
         (auth.jwt() -> 'metadata' ->> 'role') = 'admin'
@@ -461,6 +522,7 @@ create policy "deals delete admin" on public.deals
 -- Indexes for the derived columns the dashboard reads
 -- ------------------------------------------------------------
 create index if not exists idx_creators_name on public.creators (lower(creator_name));
+create index if not exists idx_cosplayers_name on public.cosplayers (lower(creator_name));
 create index if not exists idx_outreach_creator on public.outreach (creator_id);
 create index if not exists idx_contracts_creator on public.contracts (creator_id);
 create index if not exists idx_deals_creator on public.deals (creator_id);

@@ -38,6 +38,7 @@ import {
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { EnumSelect } from "@/components/enum-select";
 import { pickOption, useDropdownOptions } from "@/lib/use-dropdown-options";
+import { TablePagination, useTablePagination } from "@/components/table-pagination";
 
 type OutreachForm = {
   creator_id: string;
@@ -113,6 +114,7 @@ export default function OutreachPage() {
         )
       )
     : items;
+  const pagination = useTablePagination(filtered);
 
   const boardColumns: {
     key: string;
@@ -436,8 +438,9 @@ export default function OutreachPage() {
         </CardHeader>
         <CardContent className="flex min-h-0 flex-1 flex-col p-0">
           {viewMode === "table" ? (
-            <div className="min-h-0 flex-1 overflow-auto">
-              <Table>
+            <>
+              <div className="min-h-0 flex-1 overflow-auto">
+                <Table>
                 <TableHeader className="sticky top-0 z-10 bg-card/60 backdrop-blur-xl">
                   <TableRow className="hover:bg-transparent">
                     {ordered.map((col, i) => (
@@ -457,7 +460,7 @@ export default function OutreachPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {filtered.map((row) => (
+                  {pagination.pageItems.map((row) => (
                     <TableRow key={row.id} className="hover:bg-accent/40">
                       {ordered.map((col, i) => (
                         <TableCell
@@ -475,8 +478,15 @@ export default function OutreachPage() {
                     </TableRow>
                   ))}
                 </TableBody>
-              </Table>
-            </div>
+                </Table>
+              </div>
+              <TablePagination
+                page={pagination.page}
+                pageSize={pagination.pageSize}
+                total={filtered.length}
+                onPageChange={pagination.setPage}
+              />
+            </>
           ) : (
             <div className="flex min-h-0 flex-1 items-start gap-4 overflow-x-auto p-4">
               {boardColumns.map((column) => (
